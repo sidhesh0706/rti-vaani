@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  answerQuestion, describeRecord, draftText, editCommand, emptyCase, nextQuestion,
+  reviewCommand, reviewFields, sampleCase, setIssue
+} from '../src/draft.js';
+import { getText } from '../src/i18n.js';
+
+test('road case produces a corrected draft with a request removed and explanations excluded', () => {
+  const data = emptyCase();
+  const text = getText('en');
+  setIssue(data, text.sampleIssue);
+  for (const [key, answer] of Object.entries({
+    village: 'Nandihalli', district: 'Mandya', road: 'School to bus stop', period: '2023–2026',
+    contact: 'Fictional applicant, Example Lane', authority: 'unknown', bpl: 'unsure'
+  })) {
+    assert.equal(nextQuestion(data), key);
+    assert.equal(answerQuestion(data, key, answer), null);
+  }
+  assert.equal(nextQuestion(data), undefined);
+  assert.equal(reviewFields(data, text).length, 6);
+  const { key, answer } = reviewCommand('Change the village to Kallur');
+  const beforeCorrection = structuredClone(data);
+  assert.equal(answerQuestion(data, key, answer), null);
+  assert.deepEqual(data, { ...beforeCorrection, village: 'Kallur' });
+
+  const explanation = editCommand('Why are you asking for request two?');
+  assert.equal(explanation.action, 'explain');
+  const spending = describeRecord(data.records[explanation.index], text);
+  assert.match(spending.why, /where the money was spent/);
+  const removal = editCommand('Remove request three');
+  assert.equal(removal.action, 'remove');
+  const removed = describeRecord(data.records.splice(removal.index, 1)[0], text);
+  const application = draftText(data, text);
+  assert.match(application, /Section 6\(1\)/);
+  assert.match(application, /School to bus stop, Kallur, Mandya/);
+  assert.ok(application.includes(spending.request));
+  assert.ok(!application.includes(spending.why));
+  assert.ok(!application.includes(removed.request));
+  assert.match(application, /Confirm the responsible authority before filing/);
+});
+
+test('Kannada and Hindi samples support localized corrections and mixed input', () => {
+  for (const language of ['kn', 'hi']) {
+    const data = sampleCase(language);
+    assert.equal(nextQuestion(data), undefined);
+    assert.ok(draftText(data, getText(language)).includes(getText(language).requests[0]));
+  }
+  assert.deepEqual(reviewCommand('ಊರನ್ನು ಕಲ್ಲೂರಿಗೆ ಬದಲಿಸಿ'), { key: 'village', answer: 'ಕಲ್ಲೂರಿ' });
+  assert.deepEqual(reviewCommand('गाँव कल्लूर कर दें'), { key: 'village', answer: 'कल्लूर' });
+  assert.deepEqual(editCommand('माँग २ हटाएँ'), { action: 'remove', index: 1 });
+  assert.deepEqual(editCommand('ಕೋರಿಕೆ ೩ ತೆಗೆದುಹಾಕಿ'), { action: 'remove', index: 2 });
+  assert.deepEqual(editCommand('Remove that'), { action: 'remove', index: -1 });
+  const mixed = emptyCase();
+  setIssue(mixed, 'ರಸ್ತೆಗೆ money sanctioned ಮತ್ತು ಎಲ್ಲಿ ಖರ್ಚಾಯಿತು?');
+  assert.deepEqual(mixed.records, [{ kind: 0 }, { kind: 1 }]);
+});
+
+test('fee exemption appears only when claimed and a provided authority is kept as entered', () => {
+  const data = sampleCase('en');
+  const text = getText('en');
+  assert.ok(!draftText(data, text).includes(text.letter[8]));
+  assert.equal(answerQuestion(data, 'bpl', 'yes'), null);
+  assert.equal(answerQuestion(data, 'authority', 'Example Gram Panchayat'), null);
+  assert.ok(draftText(data, text).includes(text.letter[8]));
+  assert.ok(draftText(data, text).includes('Example Gram Panchayat'));
+});
