@@ -142,8 +142,9 @@ function startMic() {
         recognized.textContent = '';
       }
     },
-    onError() {
-      announce('micError');
+    onError(errorCode) {
+      announce(errorCode === 'permission' ? 'micPermission' : errorCode === 'no-speech' ? 'micNoSpeech' :
+        errorCode === 'unavailable' ? 'micMissing' : 'micError');
     },
     onEnd() {
       recognition = null;
