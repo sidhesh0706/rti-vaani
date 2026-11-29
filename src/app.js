@@ -1,7 +1,7 @@
 import { getText, locales } from './i18n.js';
 import {
-  answerQuestion, describeRecord, draftText, editCommand, emptyCase, feeText, isConfirmation,
-  location, nextQuestion, parseRecord, reviewCommand, reviewFields, sampleCase, setIssue
+  answerQuestion, describeRecord, detectCategory, draftText, editCommand, emptyCase, feeText, isConfirmation,
+  location, nextQuestion, parseRecord, refreshSuggestion, reviewCommand, reviewFields, sampleCase, setIssue
 } from './draft.js';
 
 const root = document.querySelector('#app');
@@ -33,10 +33,16 @@ const control = () => root.querySelector('#answer');
 const button = (action, label, variant = 'quiet', attributes = '') =>
   '<button type="button" data-action="' + action + '" class="button ' + variant + '" ' + attributes + '>' + label + '</button>';
 
+function questionPrompt(key, t, data) {
+  if (key === 'authority') return t.authorityQuestion?.[data.category] ?? t.authorityQuestion?.general ?? t.authority;
+  if (key === 'road' && data.category !== 'road') return t.place;
+  return t[key];
+}
+
 function stagePrompt(t) {
   switch (state.stage) {
     case 1: return t.issue;
-    case 2: return t[nextQuestion(state.data)];
+    case 2: return questionPrompt(nextQuestion(state.data), t, state.data);
     case 3: return state.field ? fieldLabel(state.field, t) : t.review;
     case 4: return draftText(state.data, t);
     case 5: return state.pending ? t.material : t.finalize;
@@ -47,6 +53,7 @@ function stagePrompt(t) {
 
 function fieldLabel(key, t) {
   const titles = { village: t.changeVillage, district: t.changeDistrict, road: t.changeRoad };
+  if (key === 'road' && state.data.category !== 'road') return t.place ?? t.changePrompt;
   return titles[key] ?? t[key] ?? t.changePrompt;
 }
 
@@ -204,11 +211,22 @@ function welcome(t) {
 
 function review(t) {
   const fields = reviewFields(state.data, t);
-  const rows = fields.map(({ value, keys }, index) =>
-    '<div class="review-row"><dt>' + safe(t.fields[index]) + '</dt><dd>' + safe(value) +
-    '<div class="row-actions">' + keys.map(key =>
-      button('edit-field', safe(keys.length === 1 ? t.change : fieldLabel(key, t)), 'quiet', 'data-value="' + key + '"')).join('') +
-    '</div></dd></div>').join('');
+  const suggestion = state.data.suggestedAuthority;
+  const rows = fields.map(({ value, keys }, index) => {
+    let extra = '';
+    if (keys.includes('authority') && !state.data.authority && suggestion) {
+      extra = '<p class="suggestion">' +
+        safe(t.suggestedAuthority) + ' <strong>' + safe(suggestion.dept) + '</strong>' +
+        ' <span class="suggestion-basis">(' + safe(suggestion.basis) + ')</span>' +
+        (suggestion.confidence === 'possible' ? ' <span class="suggestion-unsure">·  ' + safe(t.verifyAuthority) + '</span>' : '') +
+        ' ' + button('use-suggestion', safe(t.useSuggestion), 'quiet') + '</p>';
+    }
+    return '<div class="review-row"><dt>' + safe(t.fields[index]) + '</dt><dd>' + safe(value) +
+      extra +
+      '<div class="row-actions">' + keys.map(key =>
+        button('edit-field', safe(keys.length === 1 ? t.change : fieldLabel(key, t)), 'quiet', 'data-value="' + key + '"')).join('') +
+      '</div></dd></div>';
+  }).join('');
   const choices = state.field === 'bpl' ? choiceButtons(t, ['yes', 'no', 'unsure'], 'choice') :
     state.field === 'authority' ? choiceButtons(t, ['skip'], 'choice') : '';
   const activeForm = state.field
@@ -241,15 +259,22 @@ function draft(t) {
 }
 
 function final(t) {
+  const suggestion = state.data.suggestedAuthority;
+  const authorityDisplay = state.data.authority || t.needs;
+  const authorityNote = state.data.authority
+    ? '<br><span class="muted-note">' + safe(t.suggested) + '</span>'
+    : suggestion
+      ? '<br><span class="suggestion">' + safe(t.suggestedAuthority) + ' <strong>' + safe(suggestion.dept) + '</strong> <span class="suggestion-basis">(' + safe(suggestion.basis) + ')</span></span>'
+      : '<br><span class="muted-note">' + safe(t.needs) + '</span>';
   return '<h1>' + safe(t.finish) + '</h1><p class="lead">' + safe(t.finishHint) + '</p>' +
     '<div class="final-meta"><p><strong>' + safe(t.fields[1]) + '</strong><br>' +
-    safe(state.data.authority || t.needs) + (state.data.authority ? '<br>' + safe(t.suggested) : '') +
+    safe(authorityDisplay) + authorityNote +
     '</p><p>' + safe(feeText(state.data, t)) + '</p></div>' +
     '<div class="letter" tabindex="0">' + safe(draftText(state.data, t)) + '</div>' +
     '<div class="actions draft-actions">' + button('save', safe(t.save), 'outline') +
     button('download', safe(t.download), 'primary') + button('handoff', safe(t.filing), 'outline') +
     '</div>' + (state.handoff ? '<section class="handoff" tabindex="-1"><h2>' + safe(t.simulated) +
-    '</h2><p>' + safe(t.handoff) + '</p></section>' : '');
+    '</h2><p>' + safe(t.handoff) + '</p><p><a href="https://rtionline.gov.in" target="_blank" rel="noopener noreferrer">rtionline.gov.in</a> — ' + safe(t.filingPortal) + '</p></section>' : '');
 }
 
 function render({ focus = false, preserve } = {}) {
@@ -266,7 +291,8 @@ function render({ focus = false, preserve } = {}) {
   if (state.stage === 1) body = '<h1>' + safe(t.issue) + '</h1>' + input(t, t.progress[0], state.data.issue);
   if (state.stage === 2) {
     const key = nextQuestion(state.data);
-    body = '<h1>' + safe(t[key]) + '</h1>' +
+    const prompt = questionPrompt(key, t, state.data);
+    body = '<h1>' + safe(prompt) + '</h1>' +
       (key === 'bpl' ? choiceButtons(t, ['yes', 'no', 'unsure'], 'choice') :
         key === 'authority' ? choiceButtons(t, ['skip'], 'choice') : '') + input(t, t.progress[1]);
   }
@@ -456,6 +482,18 @@ root.addEventListener('click', event => {
     case 'choice': submit(({ skip: text().skip, unsure: text().unsure })[value] ?? value); break;
     case 'edit-field': state.field = value; render({ focus: true }); readCurrent(); break;
     case 'cancel-field': state.field = ''; render({ focus: true }); break;
+    case 'use-suggestion': {
+      const s = state.data.suggestedAuthority;
+      if (s) {
+        state.data.authority = s.dept;
+        state.data.authorityAsked = true;
+        state.status = 'updated';
+        state.statusText = s.dept;
+        render({ focus: true });
+        read(s.dept);
+      }
+      break;
+    }
     case 'confirm-review': transition(4); break;
     case 'edit-draft': transition(5); break;
     case 'why': {

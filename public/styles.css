@@ -194,3 +194,19 @@ textarea[aria-invalid="true"] { border-color: #9b371f; }
 @media (forced-colors: active) {
   :root { scrollbar-color: auto; }
 }
+
+.suggestion {
+  display: block;
+  margin: 6px 0 2px;
+  padding: 8px 11px;
+  background: #eef2ff;
+  border-left: 3px solid var(--primary);
+  border-radius: 0 var(--control) var(--control) 0;
+  font-size: .9rem;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.suggestion-basis { color: var(--muted); }
+.suggestion-unsure { color: #7a5c00; }
+.suggestion .button { min-height: 32px; padding: 2px 10px; font-size: .85rem; margin-left: 4px; border-color: var(--primary); }
+.muted-note { color: var(--muted); font-size: .9rem; }
