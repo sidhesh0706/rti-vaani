@@ -1,4 +1,5 @@
 import { getText } from './i18n.js';
+import { suggestAuthority } from './authority.js';
 
 const recordPatterns = [
   /\bsanction\w*|\bapprov\w*|मंज[़ूु]र|मंज़ूरी|स्वीकृत|ಮಂಜೂರ|ಅನುಮೋದ/iu,
@@ -13,17 +14,37 @@ const unknown = /^(?:i (?:do not|don.t) know|unknown|not sure|unsure|skip|don.t 
 export function emptyCase() {
   return {
     issue: '', village: '', district: '', road: '', period: '', contact: '', authority: '',
-    bpl: '', records: [], authorityAsked: false, sample: false
+    bpl: '', records: [], authorityAsked: false, sample: false, suggestedAuthority: null, category: 'general'
   };
 }
 
 export function sampleCase(language) {
   const text = getText(language);
   const [village, district, road, period, contact] = text.sampleFields;
-  return {
+  const data = {
     ...emptyCase(), issue: text.sampleIssue, village, district, road, period, contact,
-    bpl: 'unsure', authorityAsked: true, sample: true, records: [{ kind: 0 }, { kind: 1 }, { kind: 3 }]
+    bpl: 'unsure', authorityAsked: true, sample: true, category: 'road',
+    records: [{ kind: 0 }, { kind: 1 }, { kind: 3 }]
   };
+  data.suggestedAuthority = suggestAuthority(data.issue, data.road, data.district);
+  return data;
+}
+
+/**
+ * Detect the broad category of the issue so questions and labels can adapt.
+ * Returns one of: 'road' | 'health' | 'education' | 'ration' | 'water' | 'electricity' | 'housing' | 'employment' | 'general'
+ */
+export function detectCategory(issue) {
+  const t = issue.toLowerCase();
+  if (/hospital|health\s*cent|phc|chc|dispensary|medicin|doctor|nurse|asha|anm|vaccin|malnutri|ambu|maternity|सरकारी\s*अस्पताल|अस्पताल|स्वास्थ्य|ಆಸ್ಪತ್ರೆ|ಆರೋಗ್ಯ/.test(t)) return 'health';
+  if (/school|teacher|student|educati|mid.?day\s*meal|mdm|anganwadi|vidyalay|शाला|स्कूल|विद्यालय|ಶಾಲೆ|ಶಿಕ್ಷಣ/.test(t)) return 'education';
+  if (/ration|pds|fair\s*price|food\s*grain|kerosene|राशन|खाद्य|ರೇಷನ್|ಆಹಾರ/.test(t)) return 'ration';
+  if (/water\s*supply|drinking\s*water|pipeline|borewell|hand\s*pump|jal\s*jeevan|पानी|जल|ನೀರು|ಕುಡಿಯುವ/.test(t)) return 'water';
+  if (/electric|power\s*supply|street\s*light|transformer|discom|load\s*shed|बिजली|विद्युत|ವಿದ್ಯುತ್|ಕರೆಂಟ್/.test(t)) return 'electricity';
+  if (/mnrega|nrega|job\s*card|employment\s*guarant|wage|मनरेगा|नरेगा|मजदूरी|ಮನರೇಗಾ/.test(t)) return 'employment';
+  if (/pm\s*awas|housing|pmay|iay|indira\s*awas|आवास|घर|ಆವಾಸ|ಮನೆ/.test(t)) return 'housing';
+  if (/road|street|path|bridge|pothole|सड़क|मार्ग|रोड|ರಸ್ತೆ|ಮಾರ್ಗ/.test(t)) return 'road';
+  return 'general';
 }
 
 export function matchRecords(value) {
@@ -38,13 +59,25 @@ export function parseRecord(value) {
 
 export function setIssue(data, value) {
   data.issue = value.trim();
+  data.category = detectCategory(data.issue);
   data.records = matchRecords(data.issue);
   data.period = data.issue.match(/\b((?:19|20)\d{2}\s*(?:to|through|[-–—])\s*(?:19|20)\d{2})\b/iu)?.[1] ?? '';
+  // Clear road if category changed away from road
+  if (data.category !== 'road') data.road = '';
+  data.suggestedAuthority = suggestAuthority(data.issue, data.road, data.district);
+}
+
+export function refreshSuggestion(data) {
+  data.suggestedAuthority = suggestAuthority(data.issue, data.road, data.district);
 }
 
 export function nextQuestion(data) {
-  return questions.find((key) => key === 'authority' ? !data.authorityAsked :
-    key === 'records' ? !data.records.length : !data[key]);
+  return questions.find((key) => {
+    if (key === 'authority') return !data.authorityAsked;
+    if (key === 'records') return !data.records.length;
+    if (key === 'road') return data.category === 'road' && !data.road;
+    return !data[key];
+  });
 }
 
 export function answerQuestion(data, key, value) {
@@ -65,6 +98,7 @@ export function answerQuestion(data, key, value) {
     data.records = matched.length ? matched : [custom];
   } else {
     data[key] = result;
+    if (key === 'district' || key === 'road') refreshSuggestion(data);
   }
   return null;
 }
@@ -97,17 +131,20 @@ export function reviewFields(data, text) {
 
 export function draftText(data, text) {
   const letter = text.letter;
+  const subject = data.issue ? letter[3].replace(/:.+/, '') + ': ' + data.issue : letter[3];
+  const locationLabel = data.category === 'road' ? letter[4] : letter[8 + 1] ?? letter[4].replace(/Road and /i, '').replace(/ರಸ್ತೆ ಮತ್ತು /, '').replace(/सड़क और /, '');
+  const recordsLabel = data.category === 'road' ? letter[6] : letter[6].replace(/ for the road and period above/, '').replace(/ ರಸ್ತೆ ಮತ್ತು ಅವಧಿಗೆ ಸಂಬಂಧಿಸಿದ/, '').replace(/ सड़क और अवधि के लिए/, '');
   return [
     letter[0],
     data.authority || letter[1],
     '',
     letter[2],
-    letter[3],
+    subject,
     '',
-    letter[4] + ': ' + location(data),
+    locationLabel + ': ' + location(data),
     letter[5] + ': ' + data.period,
     '',
-    letter[6],
+    recordsLabel,
     ...data.records.map((record, index) => (index + 1) + '. ' + describeRecord(record, text).request),
     '',
     letter[7] + ': ' + data.contact,
