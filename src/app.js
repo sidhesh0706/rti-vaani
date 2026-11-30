@@ -195,6 +195,7 @@ function welcome(t) {
   return '<section class="welcome"><div class="welcome-copy"><h1>' + safe(t.title) + '</h1><p>' +
     safe(t.intro) + '</p><div class="welcome-actions">' +
     button('start', sound + safe(t.begin), 'primary') +
+    button('assisted', safe(t.assisted), 'outline') +
     button('sample', safe(t.sample), 'outline') +
     (canResume ? button('resume', safe(t.resume), 'quiet') : '') +
     '</div></div><aside class="example" aria-label="' + safe(t.sampleLabel) + '">' +
@@ -243,6 +244,7 @@ function draft(t) {
 
 function final(t) {
   return '<h1>' + safe(t.finish) + '</h1><p class="lead">' + safe(t.finishHint) + '</p>' +
+    (state.data.assisted ? '<p class="assisted-note">' + safe(t.assistedNote) + '</p>' : '') +
     '<div class="final-meta"><p><strong>' + safe(t.fields[1]) + '</strong><br>' +
     safe(state.data.authority || t.needs) + (state.data.authority ? '<br>' + safe(t.suggested) : '') +
     '</p><p>' + safe(feeText(state.data, t)) + '</p></div>' +
@@ -277,6 +279,7 @@ function render({ focus = false, preserve } = {}) {
   root.innerHTML = header + '<main id="main">' + (state.stage ? progress(t) + '<section class="workspace">' +
     '<div class="workspace-top">' + button('back', safe(t.back)) + button('read', safe(t.replay), 'outline') +
     '</div>' + (state.data.sample ? '<p class="sample-flag">' + safe(t.sampleBanner) + '</p>' : '') +
+    (state.data.assisted ? '<p class="sample-flag">' + safe(t.assistedBanner) + '</p>' : '') +
     body + '<p id="status" class="status" role="status">' +
     safe(state.status ? t[state.status] + (state.statusText ? ' ' + state.statusText : '') : state.statusText) +
     '</p></section>' : body) + '</main>';
@@ -439,6 +442,7 @@ root.addEventListener('click', event => {
   const { action, value, index } = trigger.dataset;
   switch (action) {
     case 'start': transition(1); break;
+    case 'assisted': state.data = emptyCase(); state.data.assisted = true; transition(1); break;
     case 'sample': state.data = sampleCase(state.language); transition(3); break;
     case 'resume': resume(); break;
     case 'back': {

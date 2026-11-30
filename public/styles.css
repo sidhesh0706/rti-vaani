@@ -154,6 +154,7 @@ textarea[aria-invalid="true"] { border-color: #9b371f; }
 .recognition { color: var(--muted); min-height: 1.2rem; margin: 5px 0; overflow-wrap: anywhere; }
 .recognition.uncertain { background: #fff0cb; color: #6e3f0d; padding: 6px 8px; border-radius: 7px; }
 .status { min-height: 1.55rem; margin-top: 12px; color: var(--ink); overflow-wrap: anywhere; }
+.assisted-note { background: var(--canvas); border-radius: var(--control); padding: 12px 15px; margin-top: 12px; }
 .choices { margin-top: 18px; }
 .review-grid { display: grid; margin-top: 22px; border-top: 1px solid var(--line); }
 .review-row { padding: 12px 0; border-bottom: 1px solid var(--line); display: grid; gap: 3px; }
