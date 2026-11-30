@@ -1,0 +1,30 @@
+.auto-panel { margin-block: 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--control); }
+.auto-panel summary { cursor: pointer; font-weight: 750; min-height: 44px; align-content: center; }
+.auto-panel h2, .handoff h3 { margin-block: .45rem; }
+.auto-badge { color: var(--primary); font-size: .875rem; font-weight: 750; margin-bottom: .5rem; }
+.auto-fields, .auto-field-grid { display: grid; gap: .85rem; }
+.auto-fields { margin-top: 1rem; }
+.auto-fields label { display: grid; min-width: 0; gap: .25rem; font-weight: 650; }
+.auto-fields input:not([type="checkbox"]), .auto-fields select {
+  font: inherit;
+  min-height: 44px;
+  width: 100%;
+  border: 1px solid var(--field-line, #909fc1);
+  border-radius: var(--control);
+  background: var(--field, #f9fbff);
+  color: var(--ink);
+  padding: .5rem .7rem;
+}
+.auto-fields .auto-check { display: flex; align-items: center; min-height: 44px; gap: .5rem; }
+.auto-check input { height: 1.25rem; width: 1.25rem; flex: none; accent-color: var(--primary); }
+.auto-fields .button { justify-self: start; }
+.auto-fields [data-auto-error]:empty { display: none; }
+.auto-fields [data-auto-error] { color: var(--error, #9b371f); }
+.auto-receipt { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.2fr); gap: .45rem .75rem; margin-block: 1rem; }
+.auto-receipt dt { font-weight: 750; }
+.auto-receipt dd { overflow-wrap: anywhere; }
+.auto-panel a.button { text-decoration: none; }
+.auto-preview { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; background: var(--canvas); padding: .85rem; }
+@media (min-width: 660px) {
+  .auto-field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -1,4 +1,5 @@
 import { getText, locales } from './i18n.js';
+import { automationStatus, autoSubmitForm, readAutoForm, trigger_automated_submission } from '/auto-submit-client.js';
 import {
   answerQuestion, describeRecord, draftText, editCommand, emptyCase, feeText, isConfirmation,
   location, nextQuestion, parseRecord, reviewCommand, reviewFields, sampleCase, setIssue
@@ -16,7 +17,8 @@ fetch(new URL(adapterUrl, import.meta.url), { method: 'HEAD' })
 
 const state = {
   language: 'en', stage: 0, data: emptyCase(), status: '', statusText: '', field: '',
-  pending: null, removed: null, handoff: false, recognized: '', confidence: null, editingIssue: false
+  pending: null, removed: null, handoff: false, recognized: '', confidence: null, editingIssue: false,
+  automation: {}
 };
 
 let recognition;
@@ -176,7 +178,13 @@ function input(t, label, value = '') {
     '<p id="recognized" class="recognition' + (state.recognized ? ' uncertain' : '') + '" aria-live="polite">' +
     (state.recognized ? safe(t.lowConfidence + ' ' + state.recognized) : '') + '</p>' +
     '<div class="actions">' + button('mic', safe(t.listen), 'outline', 'aria-pressed="false"') +
-    '<button class="button primary" type="submit">' + safe(t.continue) + '</button></div></form>';
+    '<button class="button primary" type="submit">' + safe(t.continue) + '</button></div>' +
+    statusMessage(t) + '</form>';
+}
+
+function statusMessage(t) {
+  const message = state.status ? [t[state.status], state.statusText].filter(Boolean).join(' ') : state.statusText;
+  return '<p id="status" class="status" role="status">' + safe(message) + '</p>';
 }
 
 function choiceButtons(t, entries, action) {
@@ -198,9 +206,12 @@ function welcome(t) {
     button('sample', safe(t.sample), 'outline') +
     (canResume ? button('resume', safe(t.resume), 'quiet') : '') +
     '</div></div><aside class="example" aria-label="' + safe(t.sampleLabel) + '">' +
-    '<div class="example-label">' + sound + '<span>' + safe(t.sampleLabel) + '</span></div>' +
-    '<blockquote>' + safe(t.sampleIssue) + '</blockquote>' +
-    '<p class="sample-result">' + safe(t.sampleResult) + '</p></aside></section>';
+    '<div class="example-transcript"><div class="example-label">' + sound + '<span>' + safe(t.sampleLabel) + '</span></div>' +
+    '<blockquote>' + safe(t.sampleIssue) + '</blockquote></div>' +
+    '<div class="example-output"><p class="example-caption">' + safe(t.sampleRecords) + '</p>' +
+    '<ul class="example-records">' + t.recordTitles.slice(0, 2).map(title =>
+      '<li><span class="record-icon" aria-hidden="true"></span>' + safe(title) + '</li>').join('') +
+    '</ul></div></aside></section>';
 }
 
 function review(t) {
@@ -217,7 +228,7 @@ function review(t) {
     : input(t, t.reviewCommand);
   return '<h1>' + safe(t.review) + '</h1><p class="lead">' + safe(t.reviewHint) + '</p>' +
     '<dl class="review-grid">' + rows + '</dl>' + choices + activeForm +
-    '<div class="actions">' + (state.field ? button('cancel-field', safe(t.back), 'quiet') :
+    '<div class="actions review-actions">' + (state.field ? button('cancel-field', safe(t.back), 'quiet') :
       button('confirm-review', safe(t.confirm), 'primary')) + '</div>';
 }
 
@@ -233,7 +244,8 @@ function draft(t) {
         button('why', safe(t.why), 'quiet', 'data-index="' + index + '"') +
         (editing ? button('edit-record', safe(t.change), 'quiet', 'data-index="' + index + '"') : '') + '</div></li>';
     }).join('') + '</ol>' +
-    '<div class="letter" tabindex="0">' + safe(draftText(state.data, t)) + '</div>' +
+    '<div class="letter" tabindex="0" role="region" aria-label="' + safe(t.startDraft) + '">' + safe(draftText(state.data, t)) + '</div>' +
+    (editing ? autoSubmitForm(state.language, 'prepare', state.data, safe) : '') +
     '<div class="actions draft-actions">' +
     (editing ? button('add-record', safe(t.add), 'outline') : button('edit-draft', safe(t.editDraft), 'outline')) +
     (editing && state.removed ? button('restore', safe(t.restore), 'outline') : '') +
@@ -246,11 +258,14 @@ function final(t) {
     '<div class="final-meta"><p><strong>' + safe(t.fields[1]) + '</strong><br>' +
     safe(state.data.authority || t.needs) + (state.data.authority ? '<br>' + safe(t.suggested) : '') +
     '</p><p>' + safe(feeText(state.data, t)) + '</p></div>' +
-    '<div class="letter" tabindex="0">' + safe(draftText(state.data, t)) + '</div>' +
+    automationStatus(state.language, state.automation, safe) +
+    '<div class="letter" tabindex="0" role="region" aria-label="' + safe(t.finish) + '">' + safe(draftText(state.data, t)) + '</div>' +
     '<div class="actions draft-actions">' + button('save', safe(t.save), 'outline') +
-    button('download', safe(t.download), 'primary') + button('handoff', safe(t.filing), 'outline') +
+    button('download', safe(t.download), 'primary') +
+    (!state.automation.result && !state.automation.pending && !state.automation.failed ? button('handoff', safe(t.filing), 'outline') : '') +
     '</div>' + (state.handoff ? '<section class="handoff" tabindex="-1"><h2>' + safe(t.simulated) +
-    '</h2><p>' + safe(t.handoff) + '</p></section>' : '');
+    '</h2><p>' + safe(t.handoff) + '</p>' +
+    autoSubmitForm(state.language, 'final', state.data, safe) + '</section>' : '');
 }
 
 function render({ focus = false, preserve } = {}) {
@@ -274,12 +289,11 @@ function render({ focus = false, preserve } = {}) {
   if (state.stage === 3) body = review(t);
   if (state.stage === 4 || state.stage === 5) body = draft(t);
   if (state.stage === 6) body = final(t);
-  root.innerHTML = header + '<main id="main">' + (state.stage ? progress(t) + '<section class="workspace">' +
+  root.innerHTML = header + '<main id="main" class="' + (state.stage ? 'workflow' : 'home') + '">' + (state.stage ? progress(t) + '<section class="workspace">' +
     '<div class="workspace-top">' + button('back', safe(t.back)) + button('read', safe(t.replay), 'outline') +
     '</div>' + (state.data.sample ? '<p class="sample-flag">' + safe(t.sampleBanner) + '</p>' : '') +
-    body + '<p id="status" class="status" role="status">' +
-    safe(state.status ? t[state.status] + (state.statusText ? ' ' + state.statusText : '') : state.statusText) +
-    '</p></section>' : body) + '</main>';
+    body + ([4, 6].includes(state.stage) ? statusMessage(t) : '') +
+    '</section>' : body) + '</main>';
   if (preserve !== undefined && control()) control().value = preserve;
   if (focus) (control() ?? root.querySelector('h1'))?.setAttribute('tabindex', control() ? '0' : '-1');
   if (focus) (control() ?? root.querySelector('h1'))?.focus({ preventScroll: true });
@@ -305,7 +319,34 @@ function finishDraft() {
     reportError('invalidRecord');
     return;
   }
+  // Both voice and button confirmation settle on this same structured draft.
+  const queued = readAutoForm(root.querySelector('[data-auto-submit="prepare"]'), state.language,
+    draftText(state.data, text()), state.data.issue);
+  if (queued?.invalid) return;
   transition(6, { speak: false });
+  if (queued) void runAutomation(queued);
+}
+
+async function runAutomation(args) {
+  const job = state.automation;
+  if (job.pending || job.result) return;
+  Object.assign(job, { args, pending: true, failed: false });
+  state.handoff = false;
+  render();
+  try {
+    job.result = await trigger_automated_submission(args.payload, args.phone, args.evidence);
+    job.args = null;
+  } catch {
+    job.failed = true;
+  } finally {
+    job.pending = false;
+    if (job === state.automation && state.stage === 6) render();
+  }
+}
+
+function resetAutomation() {
+  state.automation = {};
+  state.handoff = false;
 }
 
 function submitReview(value) {
@@ -401,6 +442,7 @@ function resume() {
     if (!saved?.data?.records?.length || !locales[saved.language]) throw new Error('Invalid draft');
     state.data = saved.data;
     state.language = saved.language;
+    resetAutomation();
     transition(6, { speak: false });
   } catch {
     canResume = false;
@@ -418,6 +460,14 @@ function download() {
 }
 
 root.addEventListener('submit', event => {
+  if (event.target.matches('[data-auto-submit]')) {
+    event.preventDefault();
+    if (event.target.dataset.autoSubmit === 'final') {
+      const args = readAutoForm(event.target, state.language, draftText(state.data, text()), state.data.issue);
+      if (args && !args.invalid) void runAutomation(args);
+    }
+    return;
+  }
   if (!event.target.matches('.answer-form')) return;
   event.preventDefault();
   submit(control().value);
@@ -438,8 +488,8 @@ root.addEventListener('click', event => {
   if (!trigger) return;
   const { action, value, index } = trigger.dataset;
   switch (action) {
-    case 'start': transition(1); break;
-    case 'sample': state.data = sampleCase(state.language); transition(3); break;
+    case 'start': resetAutomation(); transition(1); break;
+    case 'sample': resetAutomation(); state.data = sampleCase(state.language); transition(3); break;
     case 'resume': resume(); break;
     case 'back': {
       if (state.stage === 1 || (state.stage === 3 && state.data.sample)) {
@@ -476,6 +526,7 @@ root.addEventListener('click', event => {
     case 'finish': finishDraft(); break;
     case 'save': save(); break;
     case 'download': download(); break;
+    case 'retry-auto': if (state.automation.args) void runAutomation(state.automation.args); break;
     case 'handoff':
       state.handoff = true;
       render();

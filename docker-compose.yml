@@ -1,5 +1,13 @@
 services:
   app:
     build: .
+    env_file:
+      - path: .env
+        required: false
     ports:
       - "3000:3000"
+    volumes:
+      - rti_data:/data
+    shm_size: 256m
+volumes:
+  rti_data:

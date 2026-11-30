@@ -3,20 +3,24 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createAutoSubmitRoutes } from './services/auto_submit/index.js';
 
+try { process.loadEnvFile(); } catch (error) { if (error.code !== 'ENOENT') throw error; }
 const root = fileURLToPath(new URL('./public', import.meta.url));
 const sources = fileURLToPath(new URL('./src', import.meta.url));
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
 const port = Number(process.env.PORT ?? 3000);
+const autoSubmitRoutes = createAutoSubmitRoutes();
 
 createServer(async (request, response) => {
-  if (!['GET', 'HEAD'].includes(request.method)) {
-    response.writeHead(405, { Allow: 'GET, HEAD' }).end();
-    return;
-  }
-
   try {
-    const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+    const url = new URL(request.url, 'http://localhost');
+    if (await autoSubmitRoutes(request, response, url)) return;
+    if (!['GET', 'HEAD'].includes(request.method)) {
+      response.writeHead(405, { Allow: 'GET, HEAD' }).end();
+      return;
+    }
+    const pathname = decodeURIComponent(url.pathname);
     const isSource = pathname.startsWith('/src/');
     const directory = isSource ? sources : root;
     const asset = isSource ? pathname.slice(4) : pathname === '/' ? '/index.html' : pathname;
