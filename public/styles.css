@@ -232,6 +232,7 @@ textarea[aria-invalid="true"] { border-color: var(--error); }
 .requests { padding-inline-start: 1.55rem; margin-block: 17px 0; }
 .requests li { border-block-end: 1px solid var(--line); padding: 11px 0 10px 7px; overflow-wrap: anywhere; }
 .requests li::marker { color: var(--primary); font-weight: 800; }
+.requests h3 { margin: 0; font-size: 1.1rem; line-height: 1.35; }
 .requests p { margin-top: 5px; }
 .requests .reason { color: var(--muted); }
 .letter {
@@ -245,6 +246,8 @@ textarea[aria-invalid="true"] { border-color: var(--error); }
   margin-top: 22px;
 }
 .draft-actions, .final-prompt { margin-top: 14px; }
+.section-heading { margin: 24px 0 10px; font-size: 1.15rem; }
+.not-submitted { background: var(--warning-fill); color: var(--warning-ink); border-radius: var(--control); padding: 12px 15px; margin-top: 18px; }
 .final-meta, .handoff { background: var(--canvas); border-radius: var(--control); padding: 15px; margin-top: 18px; }
 .final-meta > p + p, .handoff > p { margin-top: 9px; }
 
