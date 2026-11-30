@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   answerQuestion, describeRecord, draftText, editCommand, emptyCase, nextQuestion,
-  reviewCommand, reviewFields, sampleCase, setIssue
+  reviewCommand, reviewFields, sampleCase, setIssue, splitVoiceCommands, voiceCommand
 } from '../src/draft.js';
 import { getText } from '../src/i18n.js';
 
@@ -64,6 +64,17 @@ test('fee exemption appears only when claimed and a provided authority is kept a
   assert.equal(answerQuestion(data, 'authority', 'Example Gram Panchayat'), null);
   assert.ok(draftText(data, text).includes(text.letter[8]));
   assert.ok(draftText(data, text).includes('Example Gram Panchayat'));
+});
+
+test('voice commands split safe multi-clause review edits', () => {
+  const commands = splitVoiceCommands('Change village to Kallur, set district to Tumkur, and add a request for contractor bills');
+  assert.deepEqual(commands, ['Change village to Kallur', 'set district to Tumkur', 'add a request for contractor bills']);
+  assert.deepEqual(voiceCommand(commands[0]), { key: 'village', answer: 'Kallur' });
+  assert.deepEqual(voiceCommand(commands[1]), { key: 'district', answer: 'Tumkur' });
+  assert.deepEqual(voiceCommand(commands[2]), { action: 'add', answer: 'contractor bills' });
+  assert.deepEqual(voiceCommand('mark BPL as yes'), { key: 'bpl', answer: 'yes' });
+  assert.deepEqual(voiceCommand('set authority to Gram Panchayat'), { key: 'authority', answer: 'Gram Panchayat' });
+  assert.deepEqual(splitVoiceCommands('Change road to temple road and district to Tumkur'), ['Change road to temple road and district to Tumkur']);
 });
 
 test('unknown location and period details remain explicit instead of becoming guesses', () => {

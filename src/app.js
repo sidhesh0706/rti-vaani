@@ -2,7 +2,8 @@ import { getText, locales } from './i18n.js';
 import { automationStatus, autoSubmitForm, readAutoForm, trigger_automated_submission } from '/auto-submit-client.js';
 import {
   answerQuestion, describeRecord, draftText, editCommand, emptyCase, feeText, isConfirmation,
-  location, nextQuestion, parseRecord, reviewCommand, reviewFields, sampleCase, setIssue
+  isVoiceCommand, location, nextQuestion, parseRecord, reviewCommand, reviewFields, sampleCase,
+  setIssue, splitVoiceCommands, voiceCommand
 } from './draft.js';
 
 const root = document.querySelector('#app');
@@ -18,7 +19,7 @@ fetch(new URL(adapterUrl, import.meta.url), { method: 'HEAD' })
 const state = {
   language: 'en', stage: 0, data: emptyCase(), status: '', statusText: '', field: '',
   pending: null, removed: null, handoff: false, recognized: '', confidence: null, editingIssue: false,
-  automation: {}
+  automation: {}, lastVoiceDiff: [], voiceHighlights: []
 };
 
 let recognition;
@@ -218,7 +219,7 @@ function welcome(t) {
 function review(t) {
   const fields = reviewFields(state.data, t);
   const rows = fields.map(({ value, keys }, index) =>
-    '<div class="review-row"><dt>' + safe(t.fields[index]) + '</dt><dd>' + safe(value) +
+    '<div class="review-row' + (state.voiceHighlights.some(key => keys.includes(key)) ? ' voice-updated' : '') + '"><dt>' + safe(t.fields[index]) + '</dt><dd>' + safe(value) +
     '<div class="row-actions">' + keys.map(key =>
       button('edit-field', safe(keys.length === 1 ? t.change : fieldLabel(key, t)), 'quiet', 'data-value="' + key + '"')).join('') +
     '</div></dd></div>').join('');
@@ -227,10 +228,30 @@ function review(t) {
   const activeForm = state.field
     ? input(t, fieldLabel(state.field, t), ['bpl', 'records'].includes(state.field) ? '' : state.data[state.field])
     : input(t, t.reviewCommand);
-  return '<h1>' + safe(t.review) + '</h1><p class="lead">' + safe(t.reviewHint) + '</p>' +
+  return '<h1>' + safe(t.review) + '</h1>' + voiceEditBar(t) + truthTrail(t) +
+    (state.lastVoiceDiff.length ? '<div class="voice-diff" role="status"><strong>✓ ' + safe(t.voiceUpdated) + '</strong><ul>' + state.lastVoiceDiff.map(diff => '<li>' + safe(diff) + '</li>').join('') + '</ul><button type="button" class="button quiet" data-action="dismiss-voice-diff">' + safe(t.dismiss) + '</button></div>' : '') +
+    '<p class="lead">' + safe(t.reviewHint) + '</p>' +
     '<dl class="review-grid">' + rows + '</dl>' + choices + activeForm +
     '<div class="actions review-actions">' + (state.field ? button('cancel-field', safe(t.back), 'quiet') :
       button('confirm-review', safe(t.confirm), 'primary')) + '</div>';
+}
+
+function truthTrail(t) {
+  const records = state.data.records.map(record => describeRecord(record, t).title).join(', ');
+  const missing = [state.data.authority ? '' : t.authority, state.data.period ? '' : t.period].filter(Boolean).join(' · ') || t.none;
+  return '<details class="truth-trail" open><summary>' + safe(t.truthTrail) + '</summary>' +
+    '<dl><dt>' + safe(t.yourWords) + '</dt><dd>' + safe(state.data.issue) + '</dd>' +
+    '<dt>' + safe(t.recommended) + '</dt><dd>' + safe(records) + '</dd>' +
+    '<dt>' + safe(t.verify) + '</dt><dd>' + safe(missing) + '</dd></dl></details>';
+}
+
+function voiceEditBar(t) {
+  return '<form class="voice-edit-bar" id="voice-edit-bar" novalidate>' +
+    '<div class="voice-bar-heading"><strong>' + safe(t.voiceEditLabel) + '</strong>' +
+    '<button type="button" class="button outline" data-action="voice-focus">🎙️ ' + safe(t.voiceDictate) + '</button></div>' +
+    '<p class="voice-bar-hint">' + safe(t.voiceHint) + '</p>' +
+    '<div class="voice-bar-input"><input id="voice-command" name="voice-command" autocomplete="off" placeholder="' + safe(t.voicePlaceholder) + '">' +
+    '<button class="button primary" type="submit">' + safe(t.apply) + '</button></div></form>';
 }
 
 function draft(t) {
@@ -266,7 +287,7 @@ function final(t) {
     automationStatus(state.language, state.automation, safe) +
     '<div class="letter" tabindex="0" role="region" aria-label="' + safe(t.finish) + '">' + safe(draftText(state.data, t)) + '</div>' +
     '<div class="actions draft-actions">' + button('save', safe(t.save), 'outline') +
-    button('download', safe(t.download), 'primary') +
+    button('download', safe(t.download), 'primary') + button('print', safe(t.print), 'outline') +
     (!state.automation.result && !state.automation.pending && !state.automation.failed ? button('handoff', safe(t.filing), 'outline') : '') +
     '</div>' + (state.handoff ? '<section class="handoff" tabindex="-1"><h2>' + safe(t.simulated) +
     '</h2><p>' + safe(t.handoff) + '</p>' +
@@ -372,6 +393,53 @@ function submitReview(value) {
   read(state.statusText);
 }
 
+function applyVoiceCommands(value) {
+  const original = structuredClone(state.data);
+  const fail = key => { state.data = original; return reportError(key); };
+  const diffs = [];
+  const highlights = new Set();
+  for (const clause of splitVoiceCommands(value)) {
+    const command = voiceCommand(clause);
+    if (!command || command.action === 'confirm' || command.action === 'read' || command.action === 'explain') {
+      return fail('unclearReview');
+    }
+    if (command.key) {
+      const error = answerQuestion(state.data, command.key, command.answer);
+      if (error) return fail(error);
+      const after = command.key === 'bpl' ? feeText(state.data, text()) :
+        state.data[command.key] || (command.key === 'authority' ? text().needs : text().notProvided);
+      const labels = { village: 2, district: 2, road: 2, period: 3, authority: 1, contact: 5, bpl: 5 };
+      diffs.push(text().fields[labels[command.key]] + ' → ' + after);
+      highlights.add(command.key);
+      continue;
+    }
+    const records = state.data.records;
+    if (command.action === 'add') {
+      const record = parseRecord(command.answer || '');
+      if (!record) return fail('invalidRecord');
+      records.push(record);
+      diffs.push(text().added + ': ' + record.custom);
+      highlights.add('records');
+    } else if (command.action === 'remove') {
+      if (records.length === 1) return fail('lastRequest');
+      if (!records[command.index]) return fail('unclearEdit');
+      diffs.push(text().removed + ': ' + describeRecord(records.splice(command.index, 1)[0], text()).title);
+      highlights.add('records');
+    } else if (command.action === 'change') {
+      if (!records[command.index]) return fail('unclearEdit');
+      const record = parseRecord(command.answer || '');
+      if (!record) return fail('invalidRecord');
+      records[command.index] = record;
+      diffs.push(text().updated + ': ' + record.custom);
+      highlights.add('records');
+    }
+  }
+  if (!diffs.length) return fail('unclearReview');
+  state.lastVoiceDiff = diffs;
+  state.voiceHighlights = [...highlights];
+  render();
+}
+
 function submitEdit(value) {
   const command = state.pending ? { ...state.pending, answer: value } : editCommand(value);
   if (!command) return reportError('unclearEdit');
@@ -466,6 +534,11 @@ function download() {
 }
 
 root.addEventListener('submit', event => {
+  if (event.target.id === 'voice-edit-bar') {
+    event.preventDefault();
+    applyVoiceCommands(root.querySelector('#voice-command').value);
+    return;
+  }
   if (event.target.matches('[data-auto-submit]')) {
     event.preventDefault();
     if (event.target.dataset.autoSubmit === 'final') {
@@ -510,6 +583,8 @@ root.addEventListener('click', event => {
       break;
     }
     case 'read': readCurrent(); break;
+    case 'voice-focus': root.querySelector('#voice-command')?.focus(); break;
+    case 'dismiss-voice-diff': state.lastVoiceDiff = []; state.voiceHighlights = []; render(); break;
     case 'mic': startMic(); break;
     case 'choice': submit(({ skip: text().skip, unsure: text().unsure })[value] ?? value); break;
     case 'edit-field': state.field = value; render({ focus: true }); readCurrent(); break;
@@ -533,6 +608,7 @@ root.addEventListener('click', event => {
     case 'finish': finishDraft(); break;
     case 'save': save(); break;
     case 'download': download(); break;
+    case 'print': window.print(); break;
     case 'retry-auto': if (state.automation.args) void runAutomation(state.automation.args); break;
     case 'handoff':
       state.handoff = true;

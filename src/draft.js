@@ -142,18 +142,38 @@ export function isConfirmation(value) {
 export function reviewCommand(value) {
   const commands = [
     ['village', /^(?:change (?:the )?village(?: name)? to|ಊರನ್ನು|(?:गाँव|गांव)(?: का नाम)?)\s+(.+?)(?:\s+(?:ಬದಲಿಸಿ|कर दें|कर दो))?[.!।]?$/iu],
-    ['district', /^change (?:the )?district to\s+(.+?)[.!]?$/iu],
-    ['road', /^change (?:the )?road to\s+(.+?)[.!]?$/iu],
-    ['period', /^change (?:the )?(?:period|time period) to\s+(.+?)[.!]?$/iu],
-    ['authority', /^change (?:the )?(?:authority|department) to\s+(.+?)[.!]?$/iu],
+    ['district', /^(?:change (?:the )?|set )district to\s+(.+?)[.!]?$/iu],
+    ['road', /^(?:change (?:the )?|set )road to\s+(.+?)[.!]?$/iu],
+    ['period', /^(?:change (?:the )?|set )(?:period|time period) to\s+(.+?)[.!]?$/iu],
+    ['authority', /^(?:change (?:the )?|set )(?:authority|department) to\s+(.+?)[.!]?$/iu],
     ['contact', /^change (?:the )?(?:applicant details|contact|address) to\s+(.+?)[.!]?$/iu],
-    ['bpl', /^change (?:the )?bpl(?: status)? to\s+(.+?)[.!]?$/iu]
+    ['bpl', /^(?:change (?:the )?bpl(?: status)?|mark bpl as|set bpl to)\s+(.+?)[.!]?$/iu]
   ];
   for (const [key, expression] of commands) {
     const answer = value.trim().match(expression)?.[1];
     if (answer) return { key, answer: key === 'village' ? answer.replace(/(?:ಗೆ|ಕ್ಕೆ)$/u, '') : answer };
   }
   return null;
+}
+
+const voiceCommandStart = /(?:change|set|mark|add|remove|delete|explain|why)\b|(?:ಊರನ್ನು|ಬದಲಿಸಿ|ಸೇರಿಸಿ|ತೆಗೆದುಹಾಕಿ|ವಿವರಿಸಿ)|(?:गाँव|गांव|बदलें|जोड़ें|हटाएँ|समझाएँ)/iu;
+
+export function splitVoiceCommands(input) {
+  const value = input.trim();
+  if (!value) return [];
+  return value
+    .split(/\s+(?:and|also|then)\s+(?=change|set|mark|add|remove|delete|explain|why)\b|,\s*(?=(?:change|set|mark|add|remove|delete|explain|why)\b)/iu)
+    .map(command => command.trim().replace(/^[,;]+|[,;]+$/gu, ''))
+    .filter(Boolean);
+}
+
+export function voiceCommand(input) {
+  const value = input.trim();
+  return reviewCommand(value) ?? editCommand(value);
+}
+
+export function isVoiceCommand(value) {
+  return voiceCommandStart.test(value.trim());
 }
 
 const numbers = [

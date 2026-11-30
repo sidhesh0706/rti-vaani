@@ -225,6 +225,27 @@ textarea[aria-invalid="true"] { border-color: var(--error); }
 .assisted-note { background: var(--canvas); border-radius: var(--control); padding: 12px 15px; margin-top: 12px; }
 .choices { margin-top: 16px; }
 .review-grid { display: grid; margin-top: 23px; border-block-start: 1px solid var(--line); }
+.voice-edit-bar { position: sticky; top: 8px; z-index: 2; margin-top: 18px; padding: 14px; border: 2px solid var(--primary); border-radius: var(--control); background: var(--paper); box-shadow: 0 8px 24px rgba(41,69,207,.12); }
+.voice-bar-heading, .voice-bar-input { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.voice-bar-heading { justify-content: space-between; }
+.voice-bar-hint { color: var(--muted); margin: 7px 0; font-size: .9rem; }
+.voice-bar-input input { flex: 1 1 240px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--field-line); border-radius: var(--compact); color: var(--ink); background: var(--field); }
+.voice-bar-input input:focus { outline: 3px solid rgba(41,69,207,.2); border-color: var(--primary); }
+.voice-diff { position: relative; margin-top: 12px; padding: 12px 14px; border: 1px solid #5aa875; border-radius: var(--compact); background: #ecfff1; color: #164b29; }
+.voice-diff ul { margin: 6px 0 0 20px; }
+.voice-diff .button { color: #164b29; padding: 2px 0; }
+.review-row.voice-updated { border-radius: var(--compact); outline: 2px solid #5aa875; outline-offset: -2px; background: #f1fff4; }
+.truth-trail { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--control); background: var(--canvas); }
+.truth-trail summary { cursor: pointer; font-weight: 750; }
+.truth-trail dl { display: grid; grid-template-columns: minmax(110px, .35fr) 1fr; gap: 7px 12px; margin: 12px 0 0; }
+.truth-trail dt { font-weight: 700; color: var(--muted); }
+.truth-trail dd { margin: 0; overflow-wrap: anywhere; }
+@media print {
+  .site-header, .steps, .workspace-top, .voice-edit-bar, .voice-diff, .truth-trail, .actions, .status, .handoff, .sample-flag { display: none !important; }
+  body, .workspace, .letter { background: #fff !important; color: #000 !important; border: 0 !important; box-shadow: none !important; }
+  .workspace { padding: 0; }
+  .letter { white-space: pre-wrap; }
+}
 .review-row { padding: 10px 0; border-block-end: 1px solid var(--line); display: grid; gap: 3px; }
 .review-row dt { font-weight: 750; }
 .review-row dd { min-width: 0; overflow-wrap: anywhere; }
