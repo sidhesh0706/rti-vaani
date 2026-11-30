@@ -65,3 +65,21 @@ test('fee exemption appears only when claimed and a provided authority is kept a
   assert.ok(draftText(data, text).includes(text.letter[8]));
   assert.ok(draftText(data, text).includes('Example Gram Panchayat'));
 });
+
+test('unknown location and period details remain explicit instead of becoming guesses', () => {
+  const data = emptyCase();
+  const text = getText('en');
+  setIssue(data, 'The village road was not repaired.');
+  for (const [key, answer] of Object.entries({
+    village: 'I do not know', district: 'unknown', road: 'not sure', period: 'skip',
+    contact: 'Fictional applicant, Example Lane', authority: 'I do not know', bpl: 'unsure'
+  })) {
+    assert.equal(nextQuestion(data), key);
+    assert.equal(answerQuestion(data, key, answer), null);
+  }
+  assert.equal(nextQuestion(data), undefined);
+  assert.equal(data.village, '');
+  assert.equal(data.authority, '');
+  assert.match(reviewFields(data, text)[2].value, /Not provided/);
+  assert.match(draftText(data, text), /Not provided/);
+});

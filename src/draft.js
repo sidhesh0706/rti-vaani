@@ -13,7 +13,7 @@ const unknown = /^(?:i (?:do not|don.t) know|unknown|not sure|unsure|skip|don.t 
 export function emptyCase() {
   return {
     issue: '', village: '', district: '', road: '', period: '', contact: '', authority: '',
-    bpl: '', records: [], authorityAsked: false, sample: false
+    bpl: '', records: [], authorityAsked: false, unknownFields: {}, sample: false
   };
 }
 
@@ -44,19 +44,27 @@ export function setIssue(data, value) {
 
 export function nextQuestion(data) {
   return questions.find((key) => key === 'authority' ? !data.authorityAsked :
-    key === 'records' ? !data.records.length : !data[key]);
+    key === 'records' ? !data.records.length && !data.unknownFields?.records :
+      !data[key] && !data.unknownFields?.[key]);
 }
 
 export function answerQuestion(data, key, value) {
   const result = value.trim();
+  data.unknownFields ??= {};
   if (!result && key !== 'authority') return 'missing';
+  if (unknown.test(result) && ['village', 'district', 'road', 'period', 'authority'].includes(key)) {
+    data[key] = '';
+    data.unknownFields[key] = true;
+    if (key === 'authority') data.authorityAsked = true;
+    return null;
+  }
   if (key === 'bpl') {
     if (unknown.test(result)) data.bpl = 'unsure';
     else if (/^(?:yes\b|ಹೌದು|हाँ|हां|जी हाँ)/iu.test(result)) data.bpl = 'yes';
     else if (/^(?:no\b|ಇಲ್ಲ|नहीं|नही|जी नहीं)/iu.test(result)) data.bpl = 'no';
     else return 'missing';
   } else if (key === 'authority') {
-    data.authority = unknown.test(result) ? '' : result;
+    data.authority = result;
     data.authorityAsked = true;
   } else if (key === 'records') {
     const matched = matchRecords(result);
@@ -85,11 +93,12 @@ export function feeText(data, text) {
 }
 
 export function reviewFields(data, text) {
+  const valueOrUnknown = (key, value) => data.unknownFields?.[key] ? text.notProvided : value;
   return [
     { value: data.issue, keys: ['issue'] },
     { value: data.authority || text.needs, keys: ['authority'] },
-    { value: location(data), keys: ['village', 'district', 'road'] },
-    { value: data.period, keys: ['period'] },
+    { value: [valueOrUnknown('road', data.road), valueOrUnknown('village', data.village), valueOrUnknown('district', data.district)].filter(Boolean).join(', '), keys: ['village', 'district', 'road'] },
+    { value: valueOrUnknown('period', data.period), keys: ['period'] },
     { value: data.records.map(record => describeRecord(record, text).title).join(', '), keys: ['records'] },
     { value: [data.contact, feeText(data, text)].join(' · '), keys: ['contact', 'bpl'] }
   ];
@@ -97,6 +106,7 @@ export function reviewFields(data, text) {
 
 export function draftText(data, text) {
   const letter = text.letter;
+  const known = (key, value) => data.unknownFields?.[key] ? text.notProvided : value;
   return [
     letter[0],
     data.authority || letter[1],
@@ -104,8 +114,8 @@ export function draftText(data, text) {
     letter[2],
     letter[3],
     '',
-    letter[4] + ': ' + location(data),
-    letter[5] + ': ' + data.period,
+    letter[4] + ': ' + [known('road', data.road), known('village', data.village), known('district', data.district)].filter(Boolean).join(', '),
+    letter[5] + ': ' + known('period', data.period),
     '',
     letter[6],
     ...data.records.map((record, index) => (index + 1) + '. ' + describeRecord(record, text).request),
