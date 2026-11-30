@@ -97,6 +97,7 @@ test('Playwright submits evidence, PDF is protected, and mock WhatsApp replies w
       await page.goto(base);
       await page.locator('[data-action="sample"]').click();
       await page.locator('[data-action="confirm-review"]').click();
+      await page.getByRole('heading', { name: 'Why these records?' }).waitFor();
       await page.getByRole('button', { name: 'Edit draft' }).click();
       await page.getByText('Automated submission demo', { exact: true }).click();
       const queue = page.locator('[data-auto-submit="prepare"]');
@@ -108,10 +109,32 @@ test('Playwright submits evidence, PDF is protected, and mock WhatsApp replies w
       await page.locator('.answer-form button[type="submit"]').click();
       await page.getByRole('heading', { name: 'Your application is ready' }).waitFor();
       await page.getByRole('heading', { name: 'Mock submission recorded' }).waitFor();
+      await page.getByText('This application has not been filed with a government authority.', { exact: true }).waitFor();
       await page.getByText('WhatsApp preview. No message was sent.', { exact: true }).waitFor();
       const link = await page.getByRole('link', { name: 'Open application PDF' }).getAttribute('href');
       assert.equal((await fetch(base + link)).status, 200);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), true);
+
+      await page.goto(base);
+      await page.getByRole('button', { name: 'I’m helping someone else' }).click();
+      await page.getByText('Assisted draft · Confirm the resident’s details before filing.', { exact: true }).waitFor();
+      for (const value of [
+        'Our village road hasn’t been repaired. Was money sanctioned and where was it spent?',
+        'Kallur', 'Mandya', 'School gate to bus stop', '2023–2026', 'Fictional resident, Example Lane'
+      ]) {
+        await page.locator('#answer').fill(value);
+        await page.locator('.answer-form button[type="submit"]').click();
+      }
+      await page.getByRole('button', { name: 'I don’t know', exact: true }).click();
+      await page.getByRole('button', { name: 'Unsure', exact: true }).click();
+      await page.locator('[data-action="confirm-review"]').click();
+      await page.getByRole('button', { name: 'Edit draft', exact: true }).click();
+      await page.locator('[data-action="finish"]').click();
+      await page.getByText('This draft was prepared with assistance. Confirm the resident’s details and consent before filing.', { exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Save on this device' }).click();
+      await page.reload();
+      await page.getByRole('button', { name: 'Open saved draft' }).click();
+      await page.getByText('Assisted draft · Confirm the resident’s details before filing.', { exact: true }).waitFor();
     } finally {
       await browser.close();
     }

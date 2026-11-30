@@ -204,6 +204,7 @@ function welcome(t) {
     safe(t.intro) + '</p><div class="welcome-actions">' +
     button('start', sound + safe(t.begin), 'primary') +
     button('sample', safe(t.sample), 'outline') +
+    button('assisted', safe(t.assisted), 'quiet') +
     (canResume ? button('resume', safe(t.resume), 'quiet') : '') +
     '</div></div><aside class="example" aria-label="' + safe(t.sampleLabel) + '">' +
     '<div class="example-transcript"><div class="example-label">' + sound + '<span>' + safe(t.sampleLabel) + '</span></div>' +
@@ -257,6 +258,7 @@ function draft(t) {
 function final(t) {
   return '<h1>' + safe(t.finish) + '</h1><p class="lead">' + safe(t.finishHint) + '</p>' +
     '<p class="not-submitted"><strong>' + safe(t.notSubmitted) + '</strong></p>' +
+    (state.data.assisted ? '<p class="assisted-note">' + safe(t.assistedNote) + '</p>' : '') +
     '<div class="final-meta"><p><strong>' + safe(t.fields[1]) + '</strong><br>' +
     safe(state.data.authority || t.needs) + (state.data.authority ? '<br>' + safe(t.suggested) : '') +
     '</p><p>' + safe(t.verifyAuthority) +
@@ -295,6 +297,7 @@ function render({ focus = false, preserve } = {}) {
   root.innerHTML = header + '<main id="main" class="' + (state.stage ? 'workflow' : 'home') + '">' + (state.stage ? progress(t) + '<section class="workspace">' +
     '<div class="workspace-top">' + button('back', safe(t.back)) + button('read', safe(t.replay), 'outline') +
     '</div>' + (state.data.sample ? '<p class="sample-flag">' + safe(t.sampleBanner) + '</p>' : '') +
+    (state.data.assisted ? '<p class="sample-flag">' + safe(t.assistedBanner) + '</p>' : '') +
     body + ([4, 6].includes(state.stage) ? statusMessage(t) : '') +
     '</section>' : body) + '</main>';
   if (preserve !== undefined && control()) control().value = preserve;
@@ -492,6 +495,7 @@ root.addEventListener('click', event => {
   const { action, value, index } = trigger.dataset;
   switch (action) {
     case 'start': resetAutomation(); transition(1); break;
+    case 'assisted': resetAutomation(); state.data = emptyCase(); state.data.assisted = true; transition(1); break;
     case 'sample': resetAutomation(); state.data = sampleCase(state.language); transition(3); break;
     case 'resume': resume(); break;
     case 'back': {

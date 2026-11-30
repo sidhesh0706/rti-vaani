@@ -222,6 +222,7 @@ textarea[aria-invalid="true"] { border-color: var(--error); }
 .recognition.uncertain { background: var(--warning-fill); color: var(--warning-ink); padding: 6px 8px; border-radius: var(--compact); }
 .status { min-height: 1.55rem; color: var(--ink); overflow-wrap: anywhere; }
 .status:not(:empty) { margin-top: 12px; padding: 10px 12px; background: var(--canvas); border-radius: var(--compact); }
+.assisted-note { background: var(--canvas); border-radius: var(--control); padding: 12px 15px; margin-top: 12px; }
 .choices { margin-top: 16px; }
 .review-grid { display: grid; margin-top: 23px; border-block-start: 1px solid var(--line); }
 .review-row { padding: 10px 0; border-block-end: 1px solid var(--line); display: grid; gap: 3px; }

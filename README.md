@@ -34,6 +34,8 @@ npm start
 
 Readback uses available device voices. The browser microphone is enabled by the teammate's adapter described in [the voice contract](src/voice/README.md). Wispr Flow dictation uses an installed Wispr Flow app and accepts ordinary text input throughout.
 
+The home screen also offers **I’m helping someone else**. It uses the same interview and reminds the helper to verify the resident’s details and consent.
+
 Save on this device stores a finalized draft in the current browser. The server receives case details and any attachment only when you opt into the mock submission. Use fictional details for demos. Mock records, evidence, and generated PDFs are stored in `.auto-submit-data/` locally or the named Docker volume. Check the responsible authority independently before using a draft outside the prototype.
 
 The template is based on [the Right to Information Act, 2005](https://www.indiacode.nic.in/bitstream/123456789/6926/1/the_right_to_information_act%2C_2005.pdf), Sections 6(1), 6(2) and 7(5).

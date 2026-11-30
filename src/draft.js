@@ -14,7 +14,7 @@ const unknown = /^(?:i (?:do not|don.t) know|unknown|not sure|unsure|skip|don.t 
 export function emptyCase() {
   return {
     issue: '', village: '', district: '', road: '', period: '', contact: '', authority: '',
-    bpl: '', records: [], authorityAsked: false, unknownFields: {}, sample: false
+    bpl: '', records: [], authorityAsked: false, unknownFields: {}, assisted: false, sample: false
   };
 }
 
