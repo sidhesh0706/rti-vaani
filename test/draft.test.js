@@ -65,3 +65,41 @@ test('fee exemption appears only when claimed and a provided authority is kept a
   assert.ok(draftText(data, text).includes(text.letter[8]));
   assert.ok(draftText(data, text).includes('Example Gram Panchayat'));
 });
+
+test('unknown location and period details remain explicit instead of becoming guesses', () => {
+  const data = emptyCase();
+  const text = getText('en');
+  setIssue(data, 'The village road was not repaired.');
+  for (const [key, answer] of Object.entries({
+    village: 'I do not know', district: 'unknown', road: 'not sure', period: 'skip',
+    contact: 'Fictional applicant, Example Lane', authority: 'I do not know', bpl: 'unsure'
+  })) {
+    assert.equal(nextQuestion(data), key);
+    assert.equal(answerQuestion(data, key, answer), null);
+  }
+  assert.equal(nextQuestion(data), undefined);
+  assert.equal(data.village, '');
+  assert.equal(data.authority, '');
+  assert.match(reviewFields(data, text)[2].value, /Not provided/);
+  assert.match(draftText(data, text), /Not provided/);
+});
+
+test('correcting an unknown detail clears its placeholder in review and export', () => {
+  const data = sampleCase('en');
+  const text = getText('en');
+  assert.equal(answerQuestion(data, 'village', 'not sure'), null);
+  assert.equal(answerQuestion(data, 'period', 'unknown'), null);
+  assert.equal(answerQuestion(data, 'village', 'Kallur'), null);
+  setIssue(data, 'Show the repair spending records for 2023–2025.');
+  assert.match(reviewFields(data, text)[2].value, /Kallur/);
+  assert.match(draftText(data, text), /2023–2025/);
+  assert.doesNotMatch(draftText(data, text), /Not provided/);
+});
+
+test('unknown answers cannot stand in for a record or applicant contact', () => {
+  const data = emptyCase();
+  assert.equal(answerQuestion(data, 'records', 'skip'), 'invalidRecord');
+  assert.equal(answerQuestion(data, 'contact', 'I don’t know'), 'missing');
+  assert.equal(data.records.length, 0);
+  assert.equal(data.contact, '');
+});

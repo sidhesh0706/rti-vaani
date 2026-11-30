@@ -8,12 +8,13 @@ const recordPatterns = [
 ];
 
 export const questions = ['village', 'district', 'road', 'period', 'records', 'contact', 'authority', 'bpl'];
+const skippable = new Set(['village', 'district', 'road', 'period', 'authority']);
 const unknown = /^(?:i (?:do not|don.t) know|unknown|not sure|unsure|skip|don.t know|ಗೊತ್ತಿಲ್ಲ|ಖಚಿತವಿಲ್ಲ|पता नहीं|नहीं पता)[.!।]?$/iu;
 
 export function emptyCase() {
   return {
     issue: '', village: '', district: '', road: '', period: '', contact: '', authority: '',
-    bpl: '', records: [], authorityAsked: false, sample: false
+    bpl: '', records: [], authorityAsked: false, unknownFields: {}, sample: false
   };
 }
 
@@ -32,7 +33,8 @@ export function matchRecords(value) {
 
 export function parseRecord(value) {
   const content = value.trim().replace(/^[\s:–—-]+|[\s.।]+$/gu, '');
-  if (!content || /[?？]/u.test(content) || /^(?:why\b|क्यों(?:\s|$)|ಏಕೆ(?:\s|$)|ಯಾಕೆ(?:\s|$))/iu.test(content)) return null;
+  if (!content || unknown.test(content) || /[?？]/u.test(content) ||
+      /^(?:why\b|क्यों(?:\s|$)|ಏಕೆ(?:\s|$)|ಯಾಕೆ(?:\s|$))/iu.test(content)) return null;
   return { custom: content };
 }
 
@@ -40,23 +42,34 @@ export function setIssue(data, value) {
   data.issue = value.trim();
   data.records = matchRecords(data.issue);
   data.period = data.issue.match(/\b((?:19|20)\d{2}\s*(?:to|through|[-–—])\s*(?:19|20)\d{2})\b/iu)?.[1] ?? '';
+  if (data.period && data.unknownFields) delete data.unknownFields.period;
 }
 
 export function nextQuestion(data) {
   return questions.find((key) => key === 'authority' ? !data.authorityAsked :
-    key === 'records' ? !data.records.length : !data[key]);
+    key === 'records' ? !data.records.length :
+      !data[key] && !data.unknownFields?.[key]);
 }
 
 export function answerQuestion(data, key, value) {
   const result = value.trim();
+  data.unknownFields ??= {};
   if (!result && key !== 'authority') return 'missing';
+  const unknownAnswer = unknown.test(result);
+  if (unknownAnswer && skippable.has(key)) {
+    data[key] = '';
+    data.unknownFields[key] = true;
+    if (key === 'authority') data.authorityAsked = true;
+    return null;
+  }
+  if (unknownAnswer && key === 'contact') return 'missing';
   if (key === 'bpl') {
-    if (unknown.test(result)) data.bpl = 'unsure';
+    if (unknownAnswer) data.bpl = 'unsure';
     else if (/^(?:yes\b|ಹೌದು|हाँ|हां|जी हाँ)/iu.test(result)) data.bpl = 'yes';
     else if (/^(?:no\b|ಇಲ್ಲ|नहीं|नही|जी नहीं)/iu.test(result)) data.bpl = 'no';
     else return 'missing';
   } else if (key === 'authority') {
-    data.authority = unknown.test(result) ? '' : result;
+    data.authority = result;
     data.authorityAsked = true;
   } else if (key === 'records') {
     const matched = matchRecords(result);
@@ -66,6 +79,7 @@ export function answerQuestion(data, key, value) {
   } else {
     data[key] = result;
   }
+  delete data.unknownFields[key];
   return null;
 }
 
@@ -76,8 +90,12 @@ export function describeRecord(record, text) {
   return { title: record.custom, request: record.custom, why: text.customReason };
 }
 
-export function location(data) {
-  return [data.road, data.village, data.district].filter(Boolean).join(', ');
+function displayDetail(data, key, text) {
+  return data.unknownFields?.[key] ? text.notProvided : data[key];
+}
+
+export function location(data, text = getText('en')) {
+  return ['road', 'village', 'district'].map(key => displayDetail(data, key, text)).filter(Boolean).join(', ');
 }
 
 export function feeText(data, text) {
@@ -88,8 +106,8 @@ export function reviewFields(data, text) {
   return [
     { value: data.issue, keys: ['issue'] },
     { value: data.authority || text.needs, keys: ['authority'] },
-    { value: location(data), keys: ['village', 'district', 'road'] },
-    { value: data.period, keys: ['period'] },
+    { value: location(data, text), keys: ['village', 'district', 'road'] },
+    { value: displayDetail(data, 'period', text), keys: ['period'] },
     { value: data.records.map(record => describeRecord(record, text).title).join(', '), keys: ['records'] },
     { value: [data.contact, feeText(data, text)].join(' · '), keys: ['contact', 'bpl'] }
   ];
@@ -104,8 +122,8 @@ export function draftText(data, text) {
     letter[2],
     letter[3],
     '',
-    letter[4] + ': ' + location(data),
-    letter[5] + ': ' + data.period,
+    letter[4] + ': ' + location(data, text),
+    letter[5] + ': ' + displayDetail(data, 'period', text),
     '',
     letter[6],
     ...data.records.map((record, index) => (index + 1) + '. ' + describeRecord(record, text).request),
