@@ -226,6 +226,7 @@ function draft(t) {
   return '<h1>' + safe(editing ? t.editPrompt : t.startDraft) + '</h1><p class="lead">' +
     safe(editing ? t.editHint : t.draftHint) + '</p>' +
     (editing ? input(t, state.pending ? t.material : t.editPrompt) : '') +
+    '<h2 class="section-heading">' + safe(t.recordExplanationHeading) + '</h2>' +
     '<ol class="requests">' + state.data.records.map((record, index) => {
       const item = describeRecord(record, t);
       return '<li><h2>' + safe(item.title) + '</h2><p>' + safe(item.request) + '</p>' +
@@ -243,8 +244,10 @@ function draft(t) {
 
 function final(t) {
   return '<h1>' + safe(t.finish) + '</h1><p class="lead">' + safe(t.finishHint) + '</p>' +
+    '<p class="not-submitted"><strong>' + safe(t.notSubmitted) + '</strong></p>' +
     '<div class="final-meta"><p><strong>' + safe(t.fields[1]) + '</strong><br>' +
     safe(state.data.authority || t.needs) + (state.data.authority ? '<br>' + safe(t.suggested) : '') +
+    '</p><p>' + safe(t.verifyAuthority) +
     '</p><p>' + safe(feeText(state.data, t)) + '</p></div>' +
     '<div class="letter" tabindex="0">' + safe(draftText(state.data, t)) + '</div>' +
     '<div class="actions draft-actions">' + button('save', safe(t.save), 'outline') +

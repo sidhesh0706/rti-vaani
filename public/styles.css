@@ -177,6 +177,8 @@ textarea[aria-invalid="true"] { border-color: #9b371f; }
   margin-top: 22px;
 }
 .draft-actions, .final-prompt { margin-top: 14px; }
+.section-heading { margin: 24px 0 10px; font-size: 1.15rem; }
+.not-submitted { background: #fff3cd; border: 1px solid #e4c45c; border-radius: var(--control); padding: 12px 15px; margin-top: 18px; }
 .final-meta, .handoff { background: var(--canvas); border-radius: var(--control); padding: 15px; margin-top: 18px; }
 .final-meta > p + p, .handoff > p { margin-top: 9px; }
 
